@@ -415,6 +415,11 @@ label.public-check { flex-direction: row; align-items: center; gap: 6px; font-si
   opacity: .75;
 }
 .kick-btn:hover { opacity: 1; background: #6e2b30; }
+/* 이번 판이 끝나면 나갈 자리: ✕가 있던 모서리에 (이름 옆에 두면 좁은 화면에서 잘림) */
+.leaving-tag {
+  position: absolute; top: -12px; left: -10px; z-index: 2; padding: 1px 6px; border-radius: 8px; white-space: nowrap;
+  background: #6e2b30; color: #fff; font-size: 11px; font-style: normal; font-weight: 700; line-height: 16px;
+}
 
 /* 빈 자리 */
 .seat.empty { width: 90px; }

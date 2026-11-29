@@ -210,7 +210,7 @@ PORT=3200 JMTT_AUTH_URL=http://127.0.0.1:3100 JMTT_COIN_KEY=test CASINO_ADMINS=u
 | `test-house.mjs` | 관리 모드·칩 지갑 (테스트 게임). `CRASH=1`이면 판 도중 멈춤 → 서버 강제 종료·재시작 후 건 칩까지 돌아왔는지 장부 확인 |
 | `test-big.mjs` | 큰 금액: 21억이 넘는 코인 읽기, 큰 금액을 한 번에 맡기고 돌려받기, 한 사람의 정산이 다른 사람의 '코인으로'를 붙잡지 않음, 잔액이 MAX_SAFE_INTEGER를 넘게 되는 정산(`too_large`)에 안내·코인 그대로 |
 | `test-refill.mjs` | 파산 지원금: 코인 501이면 거절·500이면 됨, 칩이 있으면 거절(칩 0 자리는 괜찮음), 하루 10번, 동시에 눌러도 한 번. mock을 `MOCK_NO_EARN=1`로 띄우고 `EXPECT_NO_EARN=1`이면 메인 권한 없을 때(`not_ready`) |
-| `test-e2e.mjs` · `test-seats.mjs` · `test-crash.mjs` | 홀덤 (홀덤 세션) |
+| `test-e2e.mjs` · `test-seats.mjs` · `test-crash.mjs` · `test-kick.mjs` | 홀덤 (홀덤 세션) |
 
 알려진 것: `test-seats.mjs`의 마지막 항목 "나가면 모두 정산"은 방장이 봇에게 칩을 모두 잃으면(정산할 0) 실패한다. v1.8.4에서도 같음 (홀덤 세션에 전달).
 

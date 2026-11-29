@@ -82,6 +82,7 @@ export function roomKit({ Table, CONFIG, botDecision, BOT_NAMES, store, wallet, 
     async sit(m) {
       if (m.session || m.sitting) return
       if (this.seatOf(m)) return
+      if (this.kicked.has(m.user)) return this.tell(m, '이 방에서는 내보내졌어요.') // 판이 끝나면 나갈 사람이 일어났다 다시 앉지 못하게
       // 한 기기(브라우저)는 한 테이블에 한 자리 (여러 계정으로 몰아주기 막기). 같은 와이파이의 다른 기기는 괜찮음
       const sameDevice = m.device && this.humans().some(o => o !== m && o.session && o.device === m.device)
       if (sameDevice) return this.tell(m, '이 기기에서는 이미 다른 계정이 이 테이블에 앉아 있어요. 한 기기에서는 한 명만 앉을 수 있어요.')
@@ -191,20 +192,34 @@ export function roomKit({ Table, CONFIG, botDecision, BOT_NAMES, store, wallet, 
       console.log(`[holdem ${this.code}] kick by=${by.user} owner=${by.user === this.owner} seat=${seatId} found=${!!s} bot=${!!s?.bot} member=${m?.user || '-'} phase=${this.table.phase}`)
       if (by.user !== this.owner) return this.sendTo(by, { t: 'kickResult', ok: false, msg: '방장만 내보낼 수 있어요.' })
       if (!s || s.left) return this.sendTo(by, { t: 'kickResult', ok: false, msg: '이미 자리에서 나간 사람이에요.' })
-      if (s.bot) { this.autoBots = false; this.table.removePlayer(seatId, '자리를 비켜줬어요.'); this.sendTo(by, { t: 'kickResult', ok: true, msg: '' }); return this.after() }
+      // 이번 판에 들어와 있으면(폴드했어도) 사람도 봇도 판이 끝난 뒤에 나간다: 판 도중에 빼면 강제로 폴드돼
+      // 방장이 좋은 패나 올인한 상대를 내보내고 팟을 가져갈 수 있음 (운영자 결정 2026-11-30)
+      const inHand = this.table.isBetting() && s.inHand
+      const later = `${s.name} 님은 이번 판이 끝나면 나가요.`
+      if (s.bot) {
+        this.autoBots = false
+        if (inHand) {
+          if (!s.kickAfterHand) { s.kickAfterHand = true; this.table.addLog(later) } // 빼는 건 startHand (결과를 다 보여 준 뒤)
+          this.sendTo(by, { t: 'kickResult', ok: true, msg: later })
+          return this.broadcast()
+        }
+        this.table.removePlayer(seatId, '자리를 비켜줬어요.')
+        this.sendTo(by, { t: 'kickResult', ok: true, msg: '' })
+        return this.after()
+      }
       if (!m) return this.sendTo(by, { t: 'kickResult', ok: false, msg: '그 사람을 찾지 못했어요. 잠시 뒤 다시 해 주세요.' })
       if (m === by) return this.sendTo(by, { t: 'kickResult', ok: false, msg: '나 자신은 내보낼 수 없어요.' })
       const name = s.name
       this.kicked.add(m.user)
-      // 판에 남아 있는 사람(폴드 안 함)은 이 판을 끝까지 하고 나감: 방장이 좋은 패를 쥔 사람을 내보내 강제로 폴드시키지 못하게
-      if (this.table.isBetting() && s.inHand && !s.folded) {
-        if (m.kickPending) return this.sendTo(by, { t: 'kickResult', ok: true, msg: `${name} 님은 이번 판이 끝나면 나가요.` })
+      if (inHand) {
+        if (m.kickPending) return this.sendTo(by, { t: 'kickResult', ok: true, msg: later })
         m.kickPending = true
+        s.kickAfterHand = true // 화면 표시용 (나가는 건 endHand)
         m.pendingLeave = '방장이 이 방에서 내보냈어요'
         m.leaving = true
         this.table.addLog(`방장이 ${name} 님을 내보내기로 했어요. 이번 판이 끝나면 나가요.`)
         this.tell(m, '방장이 내보내기로 했어요. 이번 판은 끝까지 할 수 있고, 판이 끝나면 남은 칩을 코인으로 돌려받아요.')
-        this.sendTo(by, { t: 'kickResult', ok: true, msg: `${name} 님은 판에 남아 있어서 이번 판이 끝나면 나가요.` })
+        this.sendTo(by, { t: 'kickResult', ok: true, msg: later })
         return this.broadcast()
       }
       this.sendTo(m, { t: 'kicked' })
@@ -331,6 +346,8 @@ export function roomKit({ Table, CONFIG, botDecision, BOT_NAMES, store, wallet, 
 
     startHand() {
       const t = this.table
+      // 지난 판 도중 내보내기로 한 봇: 결과까지 보여 줬으니 이제 뺀다
+      for (const p of t.seats.filter(p => p.bot && p.kickAfterHand)) t.removePlayer(p.id, '자리를 비켜줬어요.')
       for (const p of t.seats) if (p.bot && p.stack <= 0) p.stack = botBuyIn() // 봇은 하우스가 다시 채움
       // 봇 대신 앉기로 한 사람: 판이 끝났으니 그 봇을 치우고 앉힘
       for (const m of [...this.waiting]) {
@@ -394,6 +411,8 @@ export function roomKit({ Table, CONFIG, botDecision, BOT_NAMES, store, wallet, 
       }
       for (const m of [...this.members.values()]) {
         const s = this.seatOf(m)
+        // 내보내기로 한 사람이 판 도중 스스로 일어났으면 (이미 정산됨) 방에서만 내보냄
+        if (m.kickPending && !m.session) { this.sendTo(m, { t: 'kicked' }); this.leave(m, m.pendingLeave || ''); continue }
         if (!s || !m.session) continue
         if (m.pendingLeave) { const why = m.pendingLeave; m.pendingLeave = null; if (m.kickPending) this.sendTo(m, { t: 'kicked' }); m.leaving ? this.leave(m, why) : this.standUp(m, why); continue }
         if (s.stack <= 0) { this.standUp(m, '칩을 모두 잃었어요'); continue }
@@ -433,6 +452,7 @@ export function roomKit({ Table, CONFIG, botDecision, BOT_NAMES, store, wallet, 
       s.code = this.code
       s.watching = this.humans().filter(m => !this.seatOf(m)).length
       s.waitingSeats = this.waiting.map(m => m.seatId)
+      s.leavingSeats = this.table.seats.filter(p => p.kickAfterHand && !p.left).map(p => p.id) // 판이 끝나면 나갈 자리
       return s
     }
     broadcast() {

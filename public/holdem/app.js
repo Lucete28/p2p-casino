@@ -1,8 +1,8 @@
 // 화면 + 카지노 서버 연결. 카드 섞기·판 진행·봇·코인 정산은 서버가 하고, 브라우저는 행동만 보내고 상태만 받는다 (v1.8.0~)
-import { connect } from './net.js?v=1.9.5'
-import { CONFIG } from './poker.js?v=1.9.5'
-import * as cloud from './cloud.js?v=1.9.5'
-import { analyze, currentHand, HAND_RANKS, HAND_EXAMPLES, HAND_DESC } from './odds.js?v=1.9.5'
+import { connect } from './net.js?v=1.9.6'
+import { CONFIG } from './poker.js?v=1.9.6'
+import * as cloud from './cloud.js?v=1.9.6'
+import { analyze, currentHand, HAND_RANKS, HAND_EXAMPLES, HAND_DESC } from './odds.js?v=1.9.6'
 
 // 카카오톡·라인 같은 앱 안 브라우저는 외부 브라우저로 (Google 로그인이 막혀 있음. 로그인 화면도 따로 안내함)
 const UA = navigator.userAgent
@@ -15,7 +15,7 @@ else if (/\bLine\//i.test(UA) && !new URLSearchParams(location.search).has('open
   location.replace(u)
 }
 
-const VERSION = '1.9.5' // 배포할 때마다 올리기 (README의 버전 기록도 함께)
+const VERSION = '1.9.6' // 배포할 때마다 올리기 (README의 버전 기록도 함께)
 
 // 예전 브라우저 저장값 정리: 연습 토큰, 카지노 닉네임 (이름은 이제 JMTT 닉네임만, #닉네임 2026-11-20)
 ;(function cleanupOldKeys() {
@@ -358,6 +358,7 @@ function render() {
     else if (p.cards) cards = p.cards.map(c => cardHtml(c, mark(c))).join('')
     else if (p.inHand && !p.folded) cards = cardHtml(null) + cardHtml(null)
     const turn = p.id === state.toActId
+    const leaving = state.leavingSeats?.includes(p.id) // 내보내기를 눌러 이번 판이 끝나면 나감
     const tags = [
       p.id === state.hostId ? '<i class="tag">방장</i>' : '',
       p.left ? '<i class="tag">나감</i>' : p.sitOut ? '<i class="tag">자리 비움</i>' : '',
@@ -370,7 +371,8 @@ function render() {
       <div class="cards">${cards}</div>
       <div class="plate">
         ${p.id === state.dealerId ? '<b class="dealer">D</b>' : ''}
-        ${isHost && p.id !== selfId && !p.left ? `<button class="kick-btn" data-kick="${esc(p.id)}" title="${p.bot ? '봇 빼기' : '내보내기'}" aria-label="${esc(p.name)} ${p.bot ? '빼기' : '내보내기'}">✕</button>` : ''}
+        ${isHost && p.id !== selfId && !p.left && !leaving ? `<button class="kick-btn" data-kick="${esc(p.id)}" title="${p.bot ? '봇 빼기' : '내보내기'}" aria-label="${esc(p.name)} ${p.bot ? '빼기' : '내보내기'}">✕</button>` : ''}
+        ${leaving ? '<i class="leaving-tag" title="이번 판이 끝나면 나가요">막판</i>' : ''}
         <div class="pname">${!p.bot && p.id !== selfId ? `<button class="name-btn" data-report="${esc(p.id)}" title="이름 신고 (욕설·사칭 등)">${esc(p.name)}</button>` : esc(p.name)}${tags}</div>
         <div class="stack" title="${p.stack.toLocaleString()}">🪙 ${fmtCoin(p.stack)}</div>
         ${turn ? '<div class="timer"><i></i></div>' : ''}

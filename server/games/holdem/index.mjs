@@ -31,7 +31,8 @@ let sockets = 0
 function enterRoom(ws, room, nick) {
   if (!room.members.has(ws.who.id) && room.members.size >= ROOM_MAX_MEMBERS) return out(ws, { t: 'nojoin', msg: '이 방은 사람이 너무 많아요. 다른 방에 들어가 주세요.' })
   if (ws.room && ws.room !== room) { const old = ws.room; const m = old.members.get(ws.who.id); old.detach(ws); if (m && !m.sockets.size) old.leave(m) }
-  if (room.kicked.has(ws.who.id)) return out(ws, { t: 'toast', msg: '이 방에서는 내보내졌어요.' })
+  // 판이 끝나면 나갈 사람은 그 판을 마칠 때까지 다시 들어올 수 있음 (새로고침·끊김으로 폴드되지 않게)
+  if (room.kicked.has(ws.who.id) && !room.members.get(ws.who.id)?.session) return out(ws, { t: 'toast', msg: '이 방에서는 내보내졌어요.' })
   const m = room.attach(ws, { ...ws.who, nick: cleanName(ws.who.name) }, ws.device) // 이름은 JMTT 닉네임만 (#닉네임)
   room.rename(m.user, cleanName(ws.who.name)) // 다시 들어올 때 그새 바뀐 닉네임으로
   return room.sit(m)
